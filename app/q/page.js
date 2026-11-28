@@ -151,7 +151,7 @@ function PassengerQueueContent() {
   }, [station, selectedQueueType]);
 
   useEffect(() => {
-    loadState();
+    fetch("/api/auth/me", { method: "DELETE" }).finally(() => loadState());
 
     const channel = supabaseBrowser
       .channel('passenger-session-' + station)
