@@ -1,7 +1,13 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, normalizeQueueType } from '@/lib/supabase';
 import { getSessionUser, isValidDescriptor } from '@/lib/auth';
 import { verifyWithinGeofence } from '@/lib/stations';
+
+function isValidTesterKey(key) {
+  const expected = process.env.ADMIN_PIN;
+  return Boolean(expected && key && String(key) === String(expected));
+}
 
 export async function POST(request) {
   try {
@@ -14,24 +20,44 @@ export async function POST(request) {
     const station = (body.station || '').toUpperCase().trim();
     const queueType = normalizeQueueType(body.queueType);
     const descriptor = body.descriptor;
+    const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = body;
+    const bypassGeo = Boolean(body.testerMode && isValidTesterKey(body.testerKey));
 
     if (!station) {
       return NextResponse.json({ error: 'Station code is required.' }, { status: 400 });
     }
 
-    const geoCheck = verifyWithinGeofence({
-      stationCode: station,
-      userLat: body.lat,
-      userLng: body.lng,
-      targetLat: body.qrLat,
-      targetLng: body.qrLng,
-    });
+    // 1. Always verify ₹10 Razorpay payment signature
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (!keySecret) {
+      return NextResponse.json({ error: 'Server payment configuration missing.' }, { status: 500 });
+    }
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      return NextResponse.json({ error: '₹10 service fee payment is required before token issuance.' }, { status: 402 });
+    }
 
-    if (!geoCheck.allowed) {
-      return NextResponse.json(
-        { error: geoCheck.error, distanceMeters: geoCheck.distanceMeters },
-        { status: 403 }
-      );
+    const expectedSignature = crypto
+      .createHmac('sha256', keySecret)
+      .update(razorpayOrderId + '|' + razorpayPaymentId)
+      .digest('hex');
+
+    if (expectedSignature !== razorpaySignature) {
+      return NextResponse.json({ error: 'Invalid payment signature. Token not issued.' }, { status: 403 });
+    }
+
+    // 2. Verify 100m GPS unless key-verified tester bypass is used
+    if (!bypassGeo) {
+      const geoCheck = verifyWithinGeofence({
+        stationCode: station,
+        userLat: body.lat,
+        userLng: body.lng,
+        targetLat: body.qrLat,
+        targetLng: body.qrLng,
+      });
+
+      if (!geoCheck.allowed) {
+        return NextResponse.json({ error: geoCheck.error }, { status: 403 });
+      }
     }
 
     if (!isValidDescriptor(descriptor)) {
@@ -58,7 +84,18 @@ export async function POST(request) {
       return NextResponse.json({ error: rpcErr.message }, { status: 500 });
     }
 
-    return NextResponse.json({ token, distanceMeters: geoCheck.distanceMeters });
+    const { data: finalToken } = await supabase
+      .from('tokens')
+      .update({
+        payment_id: razorpayPaymentId,
+        payment_order_id: razorpayOrderId,
+        amount_paid_paise: 1000,
+      })
+      .eq('id', token.id)
+      .select('*')
+      .single();
+
+    return NextResponse.json({ token: finalToken || token });
   } catch (err) {
     return NextResponse.json({ error: err.message || 'Check-in failed' }, { status: 500 });
   }
