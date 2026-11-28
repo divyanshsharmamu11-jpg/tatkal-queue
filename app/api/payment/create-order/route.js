@@ -63,8 +63,8 @@ export async function POST(request) {
       );
     }
 
-    const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const keyId = (process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '').trim();
+    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
     if (!keyId || !keySecret) {
       return NextResponse.json({ error: 'Payment gateway keys not configured on server.' }, { status: 500 });
     }
@@ -88,6 +88,11 @@ export async function POST(request) {
       keyId,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message || 'Could not initiate ₹10 payment.' }, { status: 500 });
+    const detail =
+      (err && err.error && err.error.description) ||
+      (err && err.description) ||
+      (err && err.message) ||
+      'Could not initiate ₹10 payment.';
+    return NextResponse.json({ error: detail }, { status: 500 });
   }
 }
