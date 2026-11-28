@@ -8,11 +8,40 @@ import FaceScanner from '@/components/FaceScanner';
 import LiveQueueBoard from '@/components/LiveQueueBoard';
 import WindowCountdown from '@/components/WindowCountdown';
 
+async function safeParseResponse(res) {
+  const rawText = await res.text();
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    return {
+      error: rawText.includes('<!DOCTYPE')
+        ? 'Server returned an HTML error page (' + res.status + '). Check Vercel logs & Razorpay env vars.'
+        : (rawText || 'Unexpected server response (' + res.status + ')'),
+    };
+  }
+}
+
+function loadRazorpayScript() {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 function PassengerQueueContent() {
   const searchParams = useSearchParams();
   const station = (searchParams.get('station') || 'KOTA').toUpperCase().trim();
   const qrLat = searchParams.get('lat');
   const qrLng = searchParams.get('lng');
+  const testerKey = searchParams.get('tester') || '';
+  const bypassGeo = Boolean(testerKey);
   const initialType = normalizeQueueType(searchParams.get('type'));
 
   const [selectedQueueType, setSelectedQueueType] = useState(initialType);
@@ -22,10 +51,10 @@ function PassengerQueueContent() {
   const [token, setToken] = useState(null);
   const [session, setSession] = useState(null);
   const [serverNow, setServerNow] = useState(null);
+  const [paymentProcessing, setPaymentProcessing] = useState(false);
 
-  // Live 100m GPS Geofence State
   const [gps, setGps] = useState({
-    status: 'checking', // 'checking' | 'inside' | 'outside' | 'denied'
+    status: 'checking',
     lat: null,
     lng: null,
     distance: null,
@@ -106,10 +135,10 @@ function PassengerQueueContent() {
       const url = '/api/auth/me?station=' + encodeURIComponent(station) + '&type=' + encodeURIComponent(selectedQueueType);
       const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
-        const data = await res.json();
-        setUser(data.user);
-        setToken(data.token);
-        setSession(data.session);
+        const data = await safeParseResponse(res);
+        setUser(data.user || null);
+        setToken(data.token || null);
+        setSession(data.session || null);
         setServerNow(data.serverNow || null);
         if (data.token && data.token.queue_type) {
           setSelectedQueueType(data.token.queue_type);
@@ -144,13 +173,13 @@ function PassengerQueueContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, phone, pin }),
       });
-      const data = await res.json();
+      const data = await safeParseResponse(res);
       if (!res.ok) {
         setMessage({ type: 'error', text: data.error || 'Authentication failed' });
       } else {
         setMessage({
           type: 'success',
-          text: data.isNew ? 'Registered! Choose AC or Non-AC and scan your face.' : 'Welcome back!',
+          text: data.isNew ? 'Registered! Choose AC or Non-AC, scan face, and pay ₹10.' : 'Welcome back!',
         });
         await loadState();
       }
@@ -171,40 +200,106 @@ function PassengerQueueContent() {
 
   async function handleCheckinDescriptor(descriptor) {
     setMessage({ type: '', text: '' });
-    if (gps.status !== 'inside') {
+    if (!bypassGeo && gps.status !== 'inside') {
       setMessage({ type: 'error', text: gps.error || 'You must be within 100m of the station QR to check in.' });
       return;
     }
 
-    const res = await fetch('/api/token/checkin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        station,
-        queueType: selectedQueueType,
-        descriptor,
-        lat: gps.lat,
-        lng: gps.lng,
-        qrLat,
-        qrLng,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setMessage({ type: 'error', text: data.error || 'Failed to generate token.' });
-      return;
+    setPaymentProcessing(true);
+    try {
+      const sdkLoaded = await loadRazorpayScript();
+      if (!sdkLoaded) {
+        setMessage({ type: 'error', text: 'Unable to load payment gateway. Check internet connection.' });
+        return;
+      }
+
+      const orderRes = await fetch('/api/payment/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          station,
+          queueType: selectedQueueType,
+          descriptor,
+          lat: gps.lat,
+          lng: gps.lng,
+          qrLat,
+          qrLng,
+          testerMode: bypassGeo,
+          testerKey,
+        }),
+      });
+      const orderData = await safeParseResponse(orderRes);
+      if (!orderRes.ok) {
+        setMessage({ type: 'error', text: orderData.error || 'Failed to initiate ₹10 payment.' });
+        return;
+      }
+
+      const options = {
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        name: 'WCR Digital Tatkal Queue',
+        description: station + ' — ' + formatQueueTypeLabel(selectedQueueType) + ' Token Fee (₹10)',
+        order_id: orderData.orderId,
+        prefill: {
+          name: (user && user.name) || '',
+          contact: (user && user.phone_number) || '',
+        },
+        theme: { color: '#2563eb' },
+        modal: {
+          ondismiss: () => {
+            setMessage({ type: 'error', text: 'Payment cancelled. Complete the ₹10 fee to receive your token.' });
+          },
+        },
+        handler: async function (response) {
+          const checkinRes = await fetch('/api/token/checkin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              station,
+              queueType: selectedQueueType,
+              descriptor,
+              lat: gps.lat,
+              lng: gps.lng,
+              qrLat,
+              qrLng,
+              testerMode: bypassGeo,
+              testerKey,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            }),
+          });
+          const checkinData = await safeParseResponse(checkinRes);
+          if (!checkinRes.ok) {
+            setMessage({ type: 'error', text: checkinData.error || 'Payment verified, but token issuance failed.' });
+            return;
+          }
+          setToken(checkinData.token);
+          setBoardQueueType(checkinData.token.queue_type);
+          setMessage({
+            type: 'success',
+            text: '₹10 Paid! ' + formatQueueTypeLabel(checkinData.token.queue_type) + ' Token #' + checkinData.token.token_no + ' issued.',
+          });
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', function (resp) {
+        setMessage({
+          type: 'error',
+          text: (resp.error && resp.error.description) || '₹10 payment failed. Please try again.',
+        });
+      });
+      rzp.open();
+    } finally {
+      setPaymentProcessing(false);
     }
-    setToken(data.token);
-    setBoardQueueType(data.token.queue_type);
-    setMessage({
-      type: 'success',
-      text: formatQueueTypeLabel(data.token.queue_type) + ' Token #' + data.token.token_no + ' issued!',
-    });
   }
 
   async function handleConfirmDescriptor(descriptor) {
     setMessage({ type: '', text: '' });
-    if (gps.status !== 'inside') {
+    if (!bypassGeo && gps.status !== 'inside') {
       setMessage({ type: 'error', text: gps.error || 'You must be within 100m of the station QR to confirm.' });
       return;
     }
@@ -221,7 +316,7 @@ function PassengerQueueContent() {
         qrLng,
       }),
     });
-    const data = await res.json();
+    const data = await safeParseResponse(res);
     if (data.token) setToken(data.token);
     if (!res.ok) {
       setMessage({ type: 'error', text: data.error || 'Confirmation failed.' });
@@ -229,7 +324,7 @@ function PassengerQueueContent() {
     }
     setMessage({
       type: 'success',
-      text: 'Face & 100m GPS matched! Token #' + data.token.token_no + ' is CONFIRMED.',
+      text: 'Face matched! Token #' + data.token.token_no + ' is CONFIRMED.',
     });
   }
 
@@ -240,16 +335,18 @@ function PassengerQueueContent() {
     setToken(null);
   }
 
+  const canScan = bypassGeo || gps.status === 'inside';
   const msgBoxClass = message.type === 'error'
     ? 'border-red-200 bg-red-50 text-red-800'
     : 'border-emerald-200 bg-emerald-50 text-emerald-800';
 
-  const gpsBannerClass =
-    gps.status === 'inside'
-      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-      : gps.status === 'checking'
-      ? 'border-slate-200 bg-slate-50 text-slate-700'
-      : 'border-rose-300 bg-rose-50 text-rose-900';
+  const gpsBannerClass = bypassGeo
+    ? 'border-amber-300 bg-amber-50 text-amber-950'
+    : gps.status === 'inside'
+    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+    : gps.status === 'checking'
+    ? 'border-slate-200 bg-slate-50 text-slate-700'
+    : 'border-rose-300 bg-rose-50 text-rose-900';
 
   return (
     <main className="mx-auto max-w-lg space-y-5 p-4 pb-16">
@@ -268,25 +365,28 @@ function PassengerQueueContent() {
         )}
       </header>
 
-      {/* Live 100m Geofence Status Strip */}
       <div className={'flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ' + gpsBannerClass}>
         <div>
           <p className="font-bold">
-            {gps.status === 'inside'
+            {bypassGeo
+              ? 'Tester Geofence Bypass Active (₹10 Payment Still Required)'
+              : gps.status === 'inside'
               ? '100m Station Geofence Verified (' + gps.distance + 'm from QR)'
               : gps.status === 'checking'
               ? 'Verifying 100m GPS proximity to station QR...'
               : 'Outside 100m Station QR Zone'}
           </p>
-          {gps.error && <p className="mt-0.5 text-[11px]">{gps.error}</p>}
+          {!bypassGeo && gps.error && <p className="mt-0.5 text-[11px]">{gps.error}</p>}
         </div>
-        <button
-          type="button"
-          onClick={checkGpsPosition}
-          className="shrink-0 rounded-lg border border-current/30 bg-white/80 px-2.5 py-1 text-[11px] font-bold hover:bg-white"
-        >
-          Refresh GPS
-        </button>
+        {!bypassGeo && (
+          <button
+            type="button"
+            onClick={checkGpsPosition}
+            className="shrink-0 rounded-lg border border-current/30 bg-white/80 px-2.5 py-1 text-[11px] font-bold hover:bg-white"
+          >
+            Refresh GPS
+          </button>
+        )}
       </div>
 
       {message.text && (
@@ -368,9 +468,14 @@ function PassengerQueueContent() {
         </section>
       ) : !token ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-bold text-slate-900">Step 2: Select Class & Face Check-In</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900">Step 2: Face Scan & ₹10 Token Fee</h2>
+            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-extrabold text-blue-700">
+              Fee: ₹10
+            </span>
+          </div>
           <p className="mt-1 text-xs text-slate-600">
-            Per Kota Division rules, AC and Non-AC (Sleeper) maintain separate token numbers. You must stand within 100m of the station QR to scan.
+            Select your class, capture your live face, and pay the ₹10 digital queue fee via UPI/Card to generate your token.
           </p>
 
           <div className="my-4 grid grid-cols-2 gap-2.5">
@@ -399,9 +504,13 @@ function PassengerQueueContent() {
             </button>
           </div>
 
-          {gps.status === 'inside' ? (
+          {canScan ? (
             <FaceScanner
-              buttonLabel={'Get ' + formatQueueTypeLabel(selectedQueueType) + ' Token'}
+              buttonLabel={
+                paymentProcessing
+                  ? 'Opening ₹10 Payment...'
+                  : 'Scan Face & Pay ₹10 (' + formatQueueTypeLabel(selectedQueueType) + ')'
+              }
               onDescriptorReady={handleCheckinDescriptor}
             />
           ) : (
@@ -429,6 +538,11 @@ function PassengerQueueContent() {
                   {formatQueueTypeLabel(token.queue_type)}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">{station}</span>
+                {token.payment_id && (
+                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                    ₹10 PAID
+                  </span>
+                )}
               </div>
 
               <div className="mt-1.5 flex items-baseline gap-2">
@@ -458,14 +572,14 @@ function PassengerQueueContent() {
 
           {token.status === 'RESERVED' && (!session || !session.confirm_window_open) && (
             <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
-              <strong>{'Status: RESERVED (' + formatQueueTypeLabel(token.queue_type) + ').'}</strong> Stay within 100m of the station QR and open this page when staff starts the 15-minute selfie confirmation window.
+              <strong>{'Status: RESERVED (' + formatQueueTypeLabel(token.queue_type) + ').'}</strong> Stay within 100m of the station QR and open this page when staff starts the 15-minute selfie confirmation window (no extra fee).
             </div>
           )}
 
           {token.status === 'RESERVED' && session && session.confirm_window_open && (
             <div className="mt-4 space-y-3">
               <WindowCountdown windowOpenedAt={session.window_opened_at} serverNow={serverNow} />
-              {gps.status === 'inside' ? (
+              {canScan ? (
                 <FaceScanner buttonLabel="Scan Face to Confirm Token" onDescriptorReady={handleConfirmDescriptor} />
               ) : (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-800">
