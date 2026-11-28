@@ -18,6 +18,7 @@ export default function LiveQueueBoard({
   highlightTokenNo = null,
   highlightQueueType = null,
   tvMode = false,
+  onRemoveToken = null,
 }) {
   const [tokens, setTokens] = useState([]);
   const [session, setSession] = useState(null);
@@ -166,6 +167,7 @@ export default function LiveQueueBoard({
                 <th className="py-2.5 px-2">Passenger</th>
                 <th className="py-2.5 px-2">Check-In</th>
                 <th className="py-2.5 pl-2 text-right">Status</th>
+                {onRemoveToken && <th className="py-2.5 pl-2 text-right">Staff</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -175,6 +177,7 @@ export default function LiveQueueBoard({
                   item.token_no === highlightTokenNo &&
                   (!highlightQueueType || item.queue_type === highlightQueueType);
                 const badgeClass = STATUS_STYLES[item.status] || 'bg-slate-100 text-slate-700';
+                const canRemove = onRemoveToken && (item.status === 'RESERVED' || item.status === 'CONFIRMED');
                 return (
                   <tr key={item.id} className={isMine ? 'bg-blue-50/80 font-semibold' : 'hover:bg-slate-50'}>
                     <td className={(tvMode ? 'text-xl' : 'text-base') + ' py-3 pr-2 font-bold text-slate-900'}>
@@ -192,6 +195,21 @@ export default function LiveQueueBoard({
                         {item.status}
                       </span>
                     </td>
+                    {onRemoveToken && (
+                      <td className="py-3 pl-2 text-right">
+                        {canRemove ? (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveToken(item)}
+                            className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-600 hover:text-white"
+                          >
+                            Remove
+                          </button>
+                        ) : (
+                          <span className="text-xs text-slate-300">—</span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

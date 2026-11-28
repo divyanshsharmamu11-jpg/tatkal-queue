@@ -32,14 +32,14 @@ function AdminConsoleContent() {
     if (unlocked) fetchSession();
   }, [unlocked, fetchSession]);
 
-  async function callAdminApi(action) {
+  async function callAdminApi(action, extraPayload = {}) {
     setBusy(true);
     setFeedback({ type: '', text: '' });
     try {
       const res = await fetch('/api/admin/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-admin-pin': adminPin },
-        body: JSON.stringify({ action, station, queueType }),
+        body: JSON.stringify({ action, station, queueType, ...extraPayload }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -92,6 +92,18 @@ function AdminConsoleContent() {
       setFeedback({
         type: 'success',
         text: 'Called ' + prefix + res.served.token_no + ' (' + res.served.passenger_name + ') -> Marked SERVED.',
+      });
+    }
+  }
+
+  async function handleRemoveToken(item) {
+    const prefix = item.queue_type === 'AC' ? 'AC-#' : 'SL-#';
+    if (!window.confirm('Remove ' + prefix + item.token_no + ' (' + item.passenger_name + ') from the queue?')) return;
+    const res = await callAdminApi('REMOVE_TOKEN', { tokenId: item.id });
+    if (res && res.removed) {
+      setFeedback({
+        type: 'success',
+        text: 'Removed ' + prefix + res.removed.token_no + ' (' + res.removed.passenger_name + ') -> Marked EXPIRED.',
       });
     }
   }
@@ -207,7 +219,7 @@ function AdminConsoleContent() {
         </button>
       </section>
 
-      <LiveQueueBoard station={station} queueType={queueType} />
+      <LiveQueueBoard station={station} queueType={queueType} onRemoveToken={handleRemoveToken} />
     </main>
   );
 }

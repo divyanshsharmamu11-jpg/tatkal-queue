@@ -101,6 +101,29 @@ export async function POST(request) {
       });
     }
 
+    if (action === 'REMOVE_TOKEN') {
+      const tokenId = body.tokenId;
+      if (!tokenId) {
+        return NextResponse.json({ error: 'Token ID is required.' }, { status: 400 });
+      }
+
+      const { data: removedToken, error: remErr } = await supabase
+        .from('tokens')
+        .update({ status: 'EXPIRED' })
+        .eq('id', tokenId)
+        .eq('station_code', station)
+        .select('id, token_no, queue_type, users(name)')
+        .single();
+
+      if (remErr) return NextResponse.json({ error: remErr.message }, { status: 500 });
+      return NextResponse.json({
+        removed: {
+          ...removedToken,
+          passenger_name: (removedToken.users && removedToken.users.name) || 'Passenger',
+        },
+      });
+    }
+
     return NextResponse.json({ error: 'Unknown admin action' }, { status: 400 });
   } catch (err) {
     return NextResponse.json({ error: err.message || 'Admin action failed' }, { status: 500 });
