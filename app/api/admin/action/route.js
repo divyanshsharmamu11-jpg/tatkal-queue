@@ -116,6 +116,41 @@ export async function POST(request) {
         .single();
 
       if (remErr) return NextResponse.json({ error: remErr.message }, { status: 500 });
+
+      // 1. Delete the removed token and any previously EXPIRED tokens so they vanish from the list
+      await supabase
+        .from('tokens')
+        .delete()
+        .eq('station_code', removedToken.station_code)
+        .eq('queue_type', removedToken.queue_type)
+        .eq('queue_date', removedToken.queue_date)
+        .or('id.eq.' + removedToken.id + ',status.eq.EXPIRED');
+
+      // 2. Fetch remaining active tokens in order and renumber 1, 2, 3... (SL-#2 -> SL-#1)
+      const { data: remaining } = await supabase
+        .from('tokens')
+        .select('id, token_no')
+        .eq('station_code', removedToken.station_code)
+        .eq('queue_type', removedToken.queue_type)
+        .eq('queue_date', removedToken.queue_date)
+        .order('token_no', { ascending: true });
+
+      if (remaining && remaining.length > 0) {
+        // Two-pass update avoids unique constraint collisions on (station_code, queue_type, queue_date, token_no)
+        for (let i = 0; i < remaining.length; i++) {
+          await supabase
+            .from('tokens')
+            .update({ token_no: -(i + 1) })
+            .eq('id', remaining[i].id);
+        }
+        for (let i = 0; i < remaining.length; i++) {
+          await supabase
+            .from('tokens')
+            .update({ token_no: i + 1 })
+            .eq('id', remaining[i].id);
+        }
+      }
+
       return NextResponse.json({
         removed: {
           ...removedToken,
