@@ -19,6 +19,7 @@ export default function LiveQueueBoard({
   highlightQueueType = null,
   tvMode = false,
   onRemoveToken = null,
+  refreshKey = 0,
 }) {
   const [tokens, setTokens] = useState([]);
   const [session, setSession] = useState(null);
@@ -54,7 +55,7 @@ export default function LiveQueueBoard({
     return () => {
       supabaseBrowser.removeChannel(channel);
     };
-  }, [station, queueType, fetchBoard]);
+  }, [station, queueType, refreshKey, fetchBoard]);
 
   const stats = useMemo(() => {
     const confirmed = tokens.filter((t) => t.status === 'CONFIRMED');

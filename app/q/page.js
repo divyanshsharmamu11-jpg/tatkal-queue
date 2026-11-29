@@ -624,6 +624,7 @@ function PassengerQueueContent() {
         onQueueTypeChange={setBoardQueueType}
         highlightTokenNo={token && token.token_no}
         highlightQueueType={token && token.queue_type}
+        refreshKey={(token && token.id) || 0}
       />
     </main>
   );

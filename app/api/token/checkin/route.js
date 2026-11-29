@@ -9,6 +9,11 @@ function isValidTesterKey(key) {
   return Boolean(expected && key && String(key) === String(expected));
 }
 
+function isPaymentRequired() {
+  const keyId = (process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '').trim();
+  return keyId.startsWith('rzp_live_');
+}
+
 export async function POST(request) {
   try {
     const sessionUser = await getSessionUser();
@@ -22,30 +27,31 @@ export async function POST(request) {
     const descriptor = body.descriptor;
     const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = body;
     const bypassGeo = Boolean(body.testerMode && isValidTesterKey(body.testerKey));
+    const requirePayment = isPaymentRequired();
 
     if (!station) {
       return NextResponse.json({ error: 'Station code is required.' }, { status: 400 });
     }
 
-    // 1. Always verify ₹10 Razorpay payment signature
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (!keySecret) {
-      return NextResponse.json({ error: 'Server payment configuration missing.' }, { status: 500 });
-    }
-    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
-      return NextResponse.json({ error: '₹10 service fee payment is required before token issuance.' }, { status: 402 });
+    if (requirePayment) {
+      const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+      if (!keySecret) {
+        return NextResponse.json({ error: 'Server payment configuration missing.' }, { status: 500 });
+      }
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        return NextResponse.json({ error: '₹10 service fee payment is required before token issuance.' }, { status: 402 });
+      }
+
+      const expectedSignature = crypto
+        .createHmac('sha256', keySecret)
+        .update(razorpayOrderId + '|' + razorpayPaymentId)
+        .digest('hex');
+
+      if (expectedSignature !== razorpaySignature) {
+        return NextResponse.json({ error: 'Invalid payment signature. Token not issued.' }, { status: 403 });
+      }
     }
 
-    const expectedSignature = crypto
-      .createHmac('sha256', keySecret)
-      .update(razorpayOrderId + '|' + razorpayPaymentId)
-      .digest('hex');
-
-    if (expectedSignature !== razorpaySignature) {
-      return NextResponse.json({ error: 'Invalid payment signature. Token not issued.' }, { status: 403 });
-    }
-
-    // 2. Verify 100m GPS unless key-verified tester bypass is used
     if (!bypassGeo) {
       const geoCheck = verifyWithinGeofence({
         stationCode: station,
@@ -74,7 +80,7 @@ export async function POST(request) {
       return NextResponse.json({ error: updateErr.message }, { status: 500 });
     }
 
-    const { data: token, error: rpcErr } = await supabase.rpc('issue_tatkal_token', {
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('issue_tatkal_token', {
       p_user_id: sessionUser.userId,
       p_station_code: station,
       p_queue_type: queueType,
@@ -84,18 +90,24 @@ export async function POST(request) {
       return NextResponse.json({ error: rpcErr.message }, { status: 500 });
     }
 
-    const { data: finalToken } = await supabase
+    const issuedToken = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+    if (!issuedToken || !issuedToken.id) {
+      return NextResponse.json({ error: 'Token RPC returned empty result. Check Supabase SQL function.' }, { status: 500 });
+    }
+
+    // Best-effort update for optional payment columns (won't fail if columns aren't added yet)
+    const { data: updatedToken } = await supabase
       .from('tokens')
       .update({
-        payment_id: razorpayPaymentId,
-        payment_order_id: razorpayOrderId,
-        amount_paid_paise: 1000,
+        payment_id: requirePayment ? razorpayPaymentId : 'TEST_MODE_FREE',
+        payment_order_id: requirePayment ? razorpayOrderId : 'TEST_MODE_ORDER',
+        amount_paid_paise: requirePayment ? 1000 : 0,
       })
-      .eq('id', token.id)
+      .eq('id', issuedToken.id)
       .select('*')
-      .single();
+      .maybeSingle();
 
-    return NextResponse.json({ token: finalToken || token });
+    return NextResponse.json({ token: updatedToken || issuedToken });
   } catch (err) {
     return NextResponse.json({ error: err.message || 'Check-in failed' }, { status: 500 });
   }
