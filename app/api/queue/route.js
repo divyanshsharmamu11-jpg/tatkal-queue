@@ -54,18 +54,25 @@ export async function GET(request) {
     if (userIds.length > 0) {
       const { data: usersData } = await supabase
         .from('users')
-        .select('id, name')
+        .select('*')
         .in('id', userIds);
 
       if (usersData) {
-        nameMap = Object.fromEntries(usersData.map((u) => [u.id, u.name]));
+        nameMap = Object.fromEntries(
+          usersData.map((u) => [u.id, u.name || u.full_name || u.phone_number || 'Passenger'])
+        );
       }
     }
 
-    const enrichedTokens = tokenList.map((t) => ({
-      ...t,
-      users: { name: nameMap[t.user_id] || 'Passenger' },
-    }));
+    const enrichedTokens = tokenList.map((t) => {
+      const resolvedName = t.passenger_name || t.name || nameMap[t.user_id] || 'Passenger';
+      return {
+        ...t,
+        name: resolvedName,
+        passenger_name: resolvedName,
+        users: { name: resolvedName },
+      };
+    });
 
     return NextResponse.json({
       tokens: enrichedTokens,
