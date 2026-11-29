@@ -129,6 +129,7 @@ export async function POST(request) {
     }
 
     if (action === 'REMOVE_TOKEN') {
+      const tokenId = body.tokenId;
       if (!tokenId) {
         return NextResponse.json({ error: 'Token ID is required.' }, { status: 400 });
       }
