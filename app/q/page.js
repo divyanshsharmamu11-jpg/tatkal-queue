@@ -452,19 +452,7 @@ function PassengerQueueContent() {
             </button>
           </form>
 
-          <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
-            <div className="h-px flex-1 bg-slate-200" />
-            <span>OR</span>
-            <div className="h-px flex-1 bg-slate-200" />
-          </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <span>Continue with Google</span>
-          </button>
         </section>
       ) : !token ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
