@@ -1,28 +1,60 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, getIstDateString, normalizeQueueType } from '@/lib/supabase';
 
+async function compactAndRenumberQueue(supabase, station, queueType, queueDate) {
+  // 1. Delete any EXPIRED tokens so they vanish from the list
+  await supabase
+    .from('tokens')
+    .delete()
+    .eq('station_code', station)
+    .eq('queue_type', queueType)
+    .eq('queue_date', queueDate)
+    .eq('status', 'EXPIRED');
+
+  // 2. Fetch all remaining active tokens in ascending token_no order
+  const { data: remaining } = await supabase
+    .from('tokens')
+    .select('id, token_no')
+    .eq('station_code', station)
+    .eq('queue_type', queueType)
+    .eq('queue_date', queueDate)
+    .order('token_no', { ascending: true });
+
+  if (!remaining || remaining.length === 0) return;
+
+  // Two-pass renumber (-1, -2... then 1, 2...) to avoid unique constraint collisions
+  for (let i = 0; i < remaining.length; i++) {
+    await supabase
+      .from('tokens')
+      .update({ token_no: -(i + 1) })
+      .eq('id', remaining[i].id);
+  }
+  for (let i = 0; i < remaining.length; i++) {
+    await supabase
+      .from('tokens')
+      .update({ token_no: i + 1 })
+      .eq('id', remaining[i].id);
+  }
+}
+
 export async function POST(request) {
   try {
-    const adminPinHeader = request.headers.get('x-admin-pin') || '';
-    const expectedPin = process.env.ADMIN_PIN;
-
-    if (!expectedPin || adminPinHeader !== expectedPin) {
-      return NextResponse.json({ error: 'Invalid Staff Admin PIN.' }, { status: 401 });
-    }
-
     const body = await request.json();
-    const action = body.action;
+    const { action, pin, tokenId } = body;
     const station = (body.station || 'KOTA').toUpperCase().trim();
     const queueType = normalizeQueueType(body.queueType);
     const today = getIstDateString();
-    const supabase = getSupabaseAdmin();
 
-    if (action === 'VERIFY_PIN') {
-      return NextResponse.json({ ok: true });
+    const expectedPin = process.env.ADMIN_PIN;
+    if (!expectedPin || String(pin || '').trim() !== String(expectedPin).trim()) {
+      return NextResponse.json({ error: 'Invalid Staff PIN.' }, { status: 401 });
     }
 
+    const supabase = getSupabaseAdmin();
+
     if (action === 'OPEN_WINDOW') {
-      const { data, error } = await supabase
+      const nowIso = new Date().toISOString();
+      const { data: session, error } = await supabase
         .from('queue_sessions')
         .upsert(
           {
@@ -30,7 +62,7 @@ export async function POST(request) {
             queue_type: queueType,
             queue_date: today,
             confirm_window_open: true,
-            window_opened_at: new Date().toISOString(),
+            window_opened_at: nowIso,
           },
           { onConflict: 'station_code,queue_type,queue_date' }
         )
@@ -38,11 +70,11 @@ export async function POST(request) {
         .single();
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ session: data });
+      return NextResponse.json({ session });
     }
 
     if (action === 'CLOSE_AND_EXPIRE') {
-      const { data: session, error: sessErr } = await supabase
+      await supabase
         .from('queue_sessions')
         .upsert(
           {
@@ -52,11 +84,7 @@ export async function POST(request) {
             confirm_window_open: false,
           },
           { onConflict: 'station_code,queue_type,queue_date' }
-        )
-        .select('*')
-        .single();
-
-      if (sessErr) return NextResponse.json({ error: sessErr.message }, { status: 500 });
+        );
 
       const { data: expiredRows, error: expErr } = await supabase
         .from('tokens')
@@ -68,13 +96,15 @@ export async function POST(request) {
         .select('id');
 
       if (expErr) return NextResponse.json({ error: expErr.message }, { status: 500 });
-      return NextResponse.json({ session, expiredCount: (expiredRows && expiredRows.length) || 0 });
+
+      await compactAndRenumberQueue(supabase, station, queueType, today);
+      return NextResponse.json({ expiredCount: (expiredRows && expiredRows.length) || 0 });
     }
 
     if (action === 'CALL_NEXT') {
       const { data: nextToken, error: findErr } = await supabase
         .from('tokens')
-        .select('id, token_no, users(name)')
+        .select('*, users(name)')
         .eq('station_code', station)
         .eq('queue_type', queueType)
         .eq('queue_date', today)
@@ -85,76 +115,57 @@ export async function POST(request) {
 
       if (findErr) return NextResponse.json({ error: findErr.message }, { status: 500 });
       if (!nextToken) {
-        return NextResponse.json({ error: 'No CONFIRMED tokens waiting in this queue.' }, { status: 404 });
+        return NextResponse.json({ error: 'No CONFIRMED tokens waiting in queue.' }, { status: 400 });
       }
 
-      const { data: servedToken, error: updateErr } = await supabase
+      const { data: servedToken, error: srvErr } = await supabase
         .from('tokens')
-        .update({ status: 'SERVED' })
+        .update({ status: 'SERVED', served_at: new Date().toISOString() })
         .eq('id', nextToken.id)
-        .select('*')
+        .select('*, users(name)')
         .single();
 
-      if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 });
+      if (srvErr) return NextResponse.json({ error: srvErr.message }, { status: 500 });
       return NextResponse.json({
-        served: { ...servedToken, passenger_name: (nextToken.users && nextToken.users.name) || 'Passenger' },
+        served: {
+          ...servedToken,
+          passenger_name: (servedToken.users && servedToken.users.name) || 'Passenger',
+        },
       });
     }
 
     if (action === 'REMOVE_TOKEN') {
-      const tokenId = body.tokenId;
       if (!tokenId) {
         return NextResponse.json({ error: 'Token ID is required.' }, { status: 400 });
       }
 
-      const { data: removedToken, error: remErr } = await supabase
+      const { data: targetToken, error: fetchErr } = await supabase
         .from('tokens')
-        .update({ status: 'EXPIRED' })
+        .select('*, users(name)')
         .eq('id', tokenId)
-        .eq('station_code', station)
-        .select('id, token_no, queue_type, users(name)')
-        .single();
+        .maybeSingle();
 
-      if (remErr) return NextResponse.json({ error: remErr.message }, { status: 500 });
+      if (fetchErr || !targetToken) {
+        return NextResponse.json({ error: 'Token not found.' }, { status: 404 });
+      }
 
-      // 1. Delete the removed token and any previously EXPIRED tokens so they vanish from the list
+      // Mark EXPIRED then delete + compact remaining tokens so numbers shift down (SL-#2 -> SL-#1)
       await supabase
         .from('tokens')
-        .delete()
-        .eq('station_code', removedToken.station_code)
-        .eq('queue_type', removedToken.queue_type)
-        .eq('queue_date', removedToken.queue_date)
-        .or('id.eq.' + removedToken.id + ',status.eq.EXPIRED');
+        .update({ status: 'EXPIRED' })
+        .eq('id', tokenId);
 
-      // 2. Fetch remaining active tokens in order and renumber 1, 2, 3... (SL-#2 -> SL-#1)
-      const { data: remaining } = await supabase
-        .from('tokens')
-        .select('id, token_no')
-        .eq('station_code', removedToken.station_code)
-        .eq('queue_type', removedToken.queue_type)
-        .eq('queue_date', removedToken.queue_date)
-        .order('token_no', { ascending: true });
-
-      if (remaining && remaining.length > 0) {
-        // Two-pass update avoids unique constraint collisions on (station_code, queue_type, queue_date, token_no)
-        for (let i = 0; i < remaining.length; i++) {
-          await supabase
-            .from('tokens')
-            .update({ token_no: -(i + 1) })
-            .eq('id', remaining[i].id);
-        }
-        for (let i = 0; i < remaining.length; i++) {
-          await supabase
-            .from('tokens')
-            .update({ token_no: i + 1 })
-            .eq('id', remaining[i].id);
-        }
-      }
+      await compactAndRenumberQueue(
+        supabase,
+        targetToken.station_code,
+        targetToken.queue_type,
+        targetToken.queue_date
+      );
 
       return NextResponse.json({
         removed: {
-          ...removedToken,
-          passenger_name: (removedToken.users && removedToken.users.name) || 'Passenger',
+          ...targetToken,
+          passenger_name: (targetToken.users && targetToken.users.name) || 'Passenger',
         },
       });
     }
