@@ -11,6 +11,7 @@ function AdminConsoleContent() {
   const station = (searchParams.get('station') || 'KOTA').toUpperCase().trim();
 
   const [queueType, setQueueType] = useState('NON_AC');
+  const [boardRefreshKey, setBoardRefreshKey] = useState(0);
   const [adminPin, setAdminPin] = useState('');
   const [unlocked, setUnlocked] = useState(false);
   const [session, setSession] = useState(null);
