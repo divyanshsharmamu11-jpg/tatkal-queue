@@ -18,9 +18,9 @@ export async function GET(request) {
       .eq('queue_date', today)
       .maybeSingle();
 
-    let { data: tokens, error } = await supabase
+    let { data: rows, error } = await supabase
       .from('tokens')
-      .select('id, token_no, queue_type, status, checkin_time, confirmed_at, served_at, queue_date, users(name)')
+      .select('*')
       .eq('station_code', station)
       .eq('queue_type', queueType)
       .eq('queue_date', today)
@@ -30,23 +30,45 @@ export async function GET(request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    if (!tokens || tokens.length === 0) {
-      const { data: fallbackTokens, error: fallbackErr } = await supabase
+    if (!rows || rows.length === 0) {
+      const { data: recentRows } = await supabase
         .from('tokens')
-        .select('id, token_no, queue_type, status, checkin_time, confirmed_at, served_at, queue_date, users(name)')
+        .select('*')
         .eq('station_code', station)
         .eq('queue_type', queueType)
-        .order('token_no', { ascending: true })
+        .order('id', { ascending: false })
         .limit(50);
 
-      if (!fallbackErr && fallbackTokens && fallbackTokens.length > 0) {
-        const latestDate = fallbackTokens[fallbackTokens.length - 1].queue_date;
-        tokens = fallbackTokens.filter((t) => t.queue_date === latestDate);
+      if (recentRows && recentRows.length > 0) {
+        const latestDate = recentRows[0].queue_date;
+        rows = recentRows
+          .filter((r) => r.queue_date === latestDate)
+          .sort((a, b) => Number(a.token_no) - Number(b.token_no));
       }
     }
 
+    const tokenList = rows || [];
+    const userIds = [...new Set(tokenList.map((t) => t.user_id).filter(Boolean))];
+    let nameMap = {};
+
+    if (userIds.length > 0) {
+      const { data: usersData } = await supabase
+        .from('users')
+        .select('id, name')
+        .in('id', userIds);
+
+      if (usersData) {
+        nameMap = Object.fromEntries(usersData.map((u) => [u.id, u.name]));
+      }
+    }
+
+    const enrichedTokens = tokenList.map((t) => ({
+      ...t,
+      users: { name: nameMap[t.user_id] || 'Passenger' },
+    }));
+
     return NextResponse.json({
-      tokens: tokens || [],
+      tokens: enrichedTokens,
       session: sessionData || {
         station_code: station,
         queue_type: queueType,
