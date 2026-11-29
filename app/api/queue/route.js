@@ -18,7 +18,7 @@ export async function GET(request) {
       .eq('queue_date', today)
       .maybeSingle();
 
-    const { data: tokens, error } = await supabase
+    let { data: tokens, error } = await supabase
       .from('tokens')
       .select('id, token_no, queue_type, status, checkin_time, confirmed_at, served_at, queue_date, users(name)')
       .eq('station_code', station)
@@ -28,6 +28,21 @@ export async function GET(request) {
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (!tokens || tokens.length === 0) {
+      const { data: fallbackTokens, error: fallbackErr } = await supabase
+        .from('tokens')
+        .select('id, token_no, queue_type, status, checkin_time, confirmed_at, served_at, queue_date, users(name)')
+        .eq('station_code', station)
+        .eq('queue_type', queueType)
+        .order('token_no', { ascending: true })
+        .limit(50);
+
+      if (!fallbackErr && fallbackTokens && fallbackTokens.length > 0) {
+        const latestDate = fallbackTokens[fallbackTokens.length - 1].queue_date;
+        tokens = fallbackTokens.filter((t) => t.queue_date === latestDate);
+      }
     }
 
     return NextResponse.json({
