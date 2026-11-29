@@ -156,10 +156,13 @@ function PassengerQueueContent() {
     const channel = supabaseBrowser
       .channel('passenger-session-' + station)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'queue_sessions', filter: 'station_code=eq.' + station }, () => loadState())
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tokens', filter: 'station_code=eq.' + station }, () => loadState())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tokens', filter: 'station_code=eq.' + station }, () => loadState())
       .subscribe();
 
-    return () => supabaseBrowser.removeChannel(channel);
+    return () => {
+      clearInterval(statePoll);
+      supabaseBrowser.removeChannel(channel);
+    };
   }, [station, loadState]);
 
   async function handlePhoneAuth(e) {

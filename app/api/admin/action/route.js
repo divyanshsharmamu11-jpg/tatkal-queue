@@ -129,60 +129,55 @@ export async function POST(request) {
     }
 
     if (action === 'REMOVE_TOKEN') {
-      const tokenId = body.tokenId;
       if (!tokenId) {
         return NextResponse.json({ error: 'Token ID is required.' }, { status: 400 });
       }
 
-      const { data: removedToken, error: remErr } = await supabase
+      const { data: targetToken, error: fetchErr } = await supabase
         .from('tokens')
-        .update({ status: 'EXPIRED' })
+        .select('*, users(name)')
         .eq('id', tokenId)
-        .eq('station_code', station)
-        .select('id, token_no, queue_type, users(name)')
-        .single();
+        .maybeSingle();
 
-      if (remErr) return NextResponse.json({ error: remErr.message }, { status: 500 });
-      await compactAndRenumberQueue(supabase, removedToken.station_code, removedToken.queue_type, removedToken.queue_date);
+      if (fetchErr || !targetToken) {
+        return NextResponse.json({ error: 'Token not found.' }, { status: 404 });
+      }
 
-      // 1. Delete the removed token and any previously EXPIRED tokens so they vanish from the list
-      await supabase
+      const removedNo = Number(targetToken.token_no);
+
+      // 1. Delete the removed token row so it disappears from both admin & user boards
+      const { error: delErr } = await supabase
         .from('tokens')
         .delete()
-        .eq('station_code', removedToken.station_code)
-        .eq('queue_type', removedToken.queue_type)
-        .eq('queue_date', removedToken.queue_date)
-        .or('id.eq.' + removedToken.id + ',status.eq.EXPIRED');
+        .eq('id', tokenId);
 
-      // 2. Fetch remaining active tokens in order and renumber 1, 2, 3... (SL-#2 -> SL-#1)
-      const { data: remaining } = await supabase
+      if (delErr) {
+        return NextResponse.json({ error: delErr.message }, { status: 500 });
+      }
+
+      // 2. Shift all tokens below removedNo up by 1 (e.g., SL-#5 -> SL-#4, SL-#6 -> SL-#5)
+      const { data: following } = await supabase
         .from('tokens')
         .select('id, token_no')
-        .eq('station_code', removedToken.station_code)
-        .eq('queue_type', removedToken.queue_type)
-        .eq('queue_date', removedToken.queue_date)
+        .eq('station_code', targetToken.station_code)
+        .eq('queue_type', targetToken.queue_type)
+        .eq('queue_date', targetToken.queue_date)
+        .gt('token_no', removedNo)
         .order('token_no', { ascending: true });
 
-      if (remaining && remaining.length > 0) {
-        // Two-pass update avoids unique constraint collisions on (station_code, queue_type, queue_date, token_no)
-        for (let i = 0; i < remaining.length; i++) {
+      if (following && following.length > 0) {
+        for (const row of following) {
           await supabase
             .from('tokens')
-            .update({ token_no: -(i + 1) })
-            .eq('id', remaining[i].id);
-        }
-        for (let i = 0; i < remaining.length; i++) {
-          await supabase
-            .from('tokens')
-            .update({ token_no: i + 1 })
-            .eq('id', remaining[i].id);
+            .update({ token_no: Number(row.token_no) - 1 })
+            .eq('id', row.id);
         }
       }
 
       return NextResponse.json({
         removed: {
-          ...removedToken,
-          passenger_name: (removedToken.users && removedToken.users.name) || 'Passenger',
+          ...targetToken,
+          passenger_name: (targetToken.users && targetToken.users.name) || 'Passenger',
         },
       });
     }

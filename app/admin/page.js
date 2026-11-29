@@ -219,7 +219,7 @@ function AdminConsoleContent() {
         </button>
       </section>
 
-      <LiveQueueBoard station={station} queueType={queueType} onRemoveToken={handleRemoveToken} />
+      <LiveQueueBoard refreshKey={boardRefreshKey} station={station} queueType={queueType} onRemoveToken={handleRemoveToken} />
     </main>
   );
 }
