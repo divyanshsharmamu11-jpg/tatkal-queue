@@ -132,7 +132,7 @@ function PassengerQueueContent() {
 
   const loadState = useCallback(async () => {
     try {
-      const url = '/api/auth/me?station=' + encodeURIComponent(station) + '&type=' + encodeURIComponent(boardQueueType);
+      const url = '/api/auth/me?station=' + encodeURIComponent(station) + '&type=' + encodeURIComponent(selectedQueueType);
       const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
         const data = await safeParseResponse(res);
@@ -148,7 +148,7 @@ function PassengerQueueContent() {
     } finally {
       setLoading(false);
     }
-  }, [station, boardQueueType]);
+  }, [station, selectedQueueType]);
 
   useEffect(() => {
     fetch("/api/auth/me", { method: "DELETE" }).finally(() => loadState());

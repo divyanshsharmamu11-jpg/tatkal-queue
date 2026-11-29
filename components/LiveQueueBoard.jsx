@@ -33,7 +33,7 @@ export default function LiveQueueBoard({
       const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        setTokens(data.tokens || []);
+        setTokens(Array.isArray(data.tokens) ? data.tokens : []);
         setSession(data.session || null);
         setServerNow(data.serverNow || null);
       }
@@ -58,9 +58,9 @@ export default function LiveQueueBoard({
   }, [station, queueType, refreshKey, fetchBoard]);
 
   const stats = useMemo(() => {
-    const confirmed = tokens.filter((t) => t.status === 'CONFIRMED');
-    const served = tokens.filter((t) => t.status === 'SERVED');
-    const reserved = tokens.filter((t) => t.status === 'RESERVED');
+    const confirmed = (Array.isArray(tokens) ? tokens : []).filter((t) => t.status === 'CONFIRMED');
+    const served = (Array.isArray(tokens) ? tokens : []).filter((t) => t.status === 'SERVED');
+    const reserved = (Array.isArray(tokens) ? tokens : []).filter((t) => t.status === 'RESERVED');
     return {
       confirmedCount: confirmed.length,
       reservedCount: reserved.length,
@@ -72,7 +72,7 @@ export default function LiveQueueBoard({
   const filteredTokens = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return tokens;
-    return tokens.filter(
+    return (Array.isArray(tokens) ? tokens : []).filter(
       (t) => t.passenger_name.toLowerCase().includes(q) || String(t.token_no) === q.replace('#', '')
     );
   }, [tokens, search]);
