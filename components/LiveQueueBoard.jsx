@@ -73,7 +73,7 @@ export default function LiveQueueBoard({
     const q = search.trim().toLowerCase();
     if (!q) return tokens;
     return (Array.isArray(tokens) ? tokens : []).filter(
-      (t) => t.passenger_name.toLowerCase().includes(q) || String(t.token_no) === q.replace('#', '')
+      (t) => String(t?.passenger_name || t?.name || '').toLowerCase().includes(q) || String(t?.token_no ?? '') === q.replace('#', '')
     );
   }, [tokens, search]);
 
