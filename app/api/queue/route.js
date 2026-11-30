@@ -12,7 +12,7 @@ export async function GET(request) {
 
     const { data: sessionData } = await supabase
       .from('queue_sessions')
-      .select('id, user_id, token_no, queue_type, status, checkin_time, confirmed_at, served_at, queue_date')
+      .select('*')
       .eq('station_code', station)
       .eq('queue_type', queueType)
       .eq('queue_date', today)
@@ -20,7 +20,7 @@ export async function GET(request) {
 
     let { data: rows, error } = await supabase
       .from('tokens')
-      .select('id, user_id, token_no, queue_type, status, checkin_time, confirmed_at, served_at, queue_date')
+      .select('*')
       .eq('station_code', station)
       .eq('queue_type', queueType)
       .eq('queue_date', today)
