@@ -87,6 +87,7 @@ function PassengerQueueContent() {
   const [pin, setPin] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
+  const [queueClassPicked, setQueueClassPicked] = useState(false);
 
   const checkGpsPosition = useCallback(() => {
     if (typeof window === 'undefined' || !navigator.geolocation) {
@@ -446,7 +447,7 @@ function PassengerQueueContent() {
                   type="button"
                   onClick={() => {
                     setSelectedQueueType('AC');
-                    setBoardQueueType('AC');
+                    setBoardQueueType('AC'); setQueueClassPicked(true);
                     setQueueClassPicked(true);
                   }}
                   className={'rounded-xl border p-2.5 text-left transition ' + (queueClassPicked && selectedQueueType === 'AC' ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300')}
@@ -459,7 +460,7 @@ function PassengerQueueContent() {
                   type="button"
                   onClick={() => {
                     setSelectedQueueType('NON_AC');
-                    setBoardQueueType('NON_AC');
+                    setBoardQueueType('NON_AC'); setQueueClassPicked(true);
                     setQueueClassPicked(true);
                   }}
                   className={'rounded-xl border p-2.5 text-left transition ' + (queueClassPicked && selectedQueueType === 'NON_AC' ? 'border-blue-600 bg-blue-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300')}
@@ -538,7 +539,7 @@ function PassengerQueueContent() {
               type="button"
               onClick={() => {
                 setSelectedQueueType('NON_AC');
-                setBoardQueueType('NON_AC');
+                setBoardQueueType('NON_AC'); setQueueClassPicked(true);
               }}
               className={'rounded-xl border-2 p-3 text-left transition ' + (queueClassPicked && selectedQueueType === 'NON_AC' ? 'border-blue-600 bg-blue-50/70' : 'border-slate-200 bg-white hover:border-slate-300')}
             >
@@ -550,7 +551,7 @@ function PassengerQueueContent() {
               type="button"
               onClick={() => {
                 setSelectedQueueType('AC');
-                setBoardQueueType('AC');
+                setBoardQueueType('AC'); setQueueClassPicked(true);
               }}
               className={'rounded-xl border-2 p-3 text-left transition ' + (queueClassPicked && selectedQueueType === 'AC' ? 'border-indigo-600 bg-indigo-50/70' : 'border-slate-200 bg-white hover:border-slate-300')}
             >
