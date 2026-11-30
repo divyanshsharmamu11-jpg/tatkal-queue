@@ -30,23 +30,6 @@ export async function GET(request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    if (!rows || rows.length === 0) {
-      const { data: recentRows } = await supabase
-        .from('tokens')
-        .select('*')
-        .eq('station_code', station)
-        .eq('queue_type', queueType)
-        .order('id', { ascending: false })
-        .limit(50);
-
-      if (recentRows && recentRows.length > 0) {
-        const latestDate = recentRows[0].queue_date;
-        rows = recentRows
-          .filter((r) => r.queue_date === latestDate)
-          .sort((a, b) => Number(a.token_no) - Number(b.token_no));
-      }
-    }
-
     const tokenList = rows || [];
     const userIds = [...new Set(tokenList.map((t) => t.user_id).filter(Boolean))];
     let nameMap = {};
