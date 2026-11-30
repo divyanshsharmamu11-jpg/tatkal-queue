@@ -160,7 +160,7 @@ function PassengerQueueContent() {
       .subscribe();
 
     return () => {
-      clearInterval(statePoll);
+      if (typeof loadState === "function") loadState();
       supabaseBrowser.removeChannel(channel);
     };
   }, [station, loadState]);
