@@ -540,7 +540,7 @@ function PassengerQueueContent() {
                 setSelectedQueueType('NON_AC');
                 setBoardQueueType('NON_AC');
               }}
-              className={'rounded-xl border-2 p-3 text-left transition ' + (selectedQueueType === 'NON_AC' ? 'border-blue-600 bg-blue-50/70' : 'border-slate-200 bg-white hover:border-slate-300')}
+              className={'rounded-xl border-2 p-3 text-left transition ' + (queueClassPicked && selectedQueueType === 'NON_AC' ? 'border-blue-600 bg-blue-50/70' : 'border-slate-200 bg-white hover:border-slate-300')}
             >
               <p className="text-xs font-extrabold text-slate-900">Non-AC (Sleeper)</p>
               <p className="mt-0.5 text-[11px] text-slate-500">SL / 2S • Opens 11:00 AM</p>
@@ -552,7 +552,7 @@ function PassengerQueueContent() {
                 setSelectedQueueType('AC');
                 setBoardQueueType('AC');
               }}
-              className={'rounded-xl border-2 p-3 text-left transition ' + (selectedQueueType === 'AC' ? 'border-indigo-600 bg-indigo-50/70' : 'border-slate-200 bg-white hover:border-slate-300')}
+              className={'rounded-xl border-2 p-3 text-left transition ' + (queueClassPicked && selectedQueueType === 'AC' ? 'border-indigo-600 bg-indigo-50/70' : 'border-slate-200 bg-white hover:border-slate-300')}
             >
               <p className="text-xs font-extrabold text-indigo-950">AC Class</p>
               <p className="mt-0.5 text-[11px] text-slate-500">1A/2A/3A/CC • Opens 10:00 AM</p>
