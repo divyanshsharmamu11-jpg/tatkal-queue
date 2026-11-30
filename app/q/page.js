@@ -8,6 +8,26 @@ import FaceScanner from '@/components/FaceScanner';
 import LiveQueueBoard from '@/components/LiveQueueBoard';
 import WindowCountdown from '@/components/WindowCountdown';
 
+function isValidIndianMobile(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!/^[6-9]\d{9}$/.test(digits)) return false;
+  if (/^(\d)\1{9}$/.test(digits)) return false;
+  const blocked = new Set([
+    "9876543210",
+    "9876543211",
+    "9999999999",
+    "8888888888",
+    "7777777777",
+    "6666666666",
+    "9000000000",
+    "8000000000",
+    "7000000000",
+    "6000000000",
+  ]);
+  return !blocked.has(digits);
+}
+
+
 async function safeParseResponse(res) {
   const rawText = await res.text();
   try {
@@ -166,6 +186,14 @@ function PassengerQueueContent() {
   }, [station, loadState]);
 
   async function handlePhoneAuth(e) {
+    e.preventDefault();
+    if (!isValidIndianMobile(phone)) {
+      setMessage({
+        type: "error",
+        text: "Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.",
+      });
+      return;
+    }
     e.preventDefault();
     setAuthLoading(true);
     setMessage({ type: '', text: '' });

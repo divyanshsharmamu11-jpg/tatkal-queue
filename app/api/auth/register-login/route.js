@@ -3,6 +3,26 @@ import bcrypt from 'bcryptjs';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { setSessionCookie } from '@/lib/auth';
 
+function isValidIndianMobile(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!/^[6-9]\d{9}$/.test(digits)) return false;
+  if (/^(\d)\1{9}$/.test(digits)) return false;
+  const blocked = new Set([
+    "9876543210",
+    "9876543211",
+    "9999999999",
+    "8888888888",
+    "7777777777",
+    "6666666666",
+    "9000000000",
+    "8000000000",
+    "7000000000",
+    "6000000000",
+  ]);
+  return !blocked.has(digits);
+}
+
+
 export async function POST(request) {
   try {
     const body = await request.json();
