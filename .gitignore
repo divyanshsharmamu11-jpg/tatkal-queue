@@ -5,3 +5,5 @@ out/
 .env*.local
 .DS_Store
 *.pem
+.vercel
+.env*
