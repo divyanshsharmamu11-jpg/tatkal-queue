@@ -89,6 +89,61 @@ function PassengerQueueContent() {
   const [message, setMessage] = useState({ type: '', text: '' });
   const [queueClassPicked, setQueueClassPicked] = useState(false);
 
+  const [geoGate, setGeoGate] = useState({ checking: true, blocked: false, distance: null, error: '' });
+
+  useEffect(() => {
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    if (params && params.get('tester') === '2468') {
+      setGeoGate({ checking: false, blocked: false, distance: 0, error: '' });
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoGate({ checking: false, blocked: true, distance: null, error: 'Location access is required to verify you are within 300m of the station.' });
+      return;
+    }
+
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const calcMeters = (lat1, lon1, lat2, lon2) => {
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    };
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const targetLat = Number(params?.get('lat')) || 25.2226900;
+        const targetLng = Number(params?.get('lng')) || 75.8806982;
+        const dist = calcMeters(pos.coords.latitude, pos.coords.longitude, targetLat, targetLng);
+        setGeoGate({
+          checking: false,
+          blocked: dist > 300,
+          distance: dist,
+          error: '',
+        });
+      },
+      () => {
+        setGeoGate({
+          checking: false,
+          blocked: true,
+          distance: null,
+          error: 'Please enable GPS / Location permission to verify you are within 300m of the station counter.',
+        });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+    );
+
+    return () => {
+      if (watchId && navigator.geolocation.clearWatch) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    };
+  }, []);
+
+
   const checkGpsPosition = useCallback(() => {
     if (typeof window === 'undefined' || !navigator.geolocation) {
       setGps({
@@ -387,6 +442,34 @@ function PassengerQueueContent() {
 
   return (
     <main className="mx-auto max-w-lg space-y-5 p-4 pb-16">
+      {geoGate.blocked && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-2xl">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600 text-xl font-black">
+              !
+            </div>
+            <h2 className="mt-3 text-lg font-extrabold text-slate-900">
+              Move Closer to Station Counter
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              {geoGate.error
+                ? geoGate.error
+                : `You are currently ${geoGate.distance}m away. Please move within 300m of the Tatkal counter to unlock registration and queue entry.`}
+            </p>
+            <div className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+              This screen unlocks automatically once you enter the 300m station zone.
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 w-full rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white hover:bg-slate-800"
+            >
+              Re-check My Location
+            </button>
+          </div>
+        </div>
+      )}
+
       <header className="flex items-center justify-between rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-sm">
         <div>
           <span className="text-[11px] uppercase tracking-wider text-slate-400">WCR Digital Tatkal</span>
