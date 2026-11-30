@@ -447,11 +447,12 @@ function PassengerQueueContent() {
                   onClick={() => {
                     setSelectedQueueType('AC');
                     setBoardQueueType('AC');
+                    setQueueClassPicked(true);
                   }}
-                  className={'rounded-xl border p-2.5 text-left transition ' + (selectedQueueType === 'AC' ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300')}
+                  className={'rounded-xl border p-2.5 text-left transition ' + (queueClassPicked && selectedQueueType === 'AC' ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300')}
                 >
                   <p className="text-xs font-extrabold">AC Class</p>
-                  <p className={'mt-0.5 text-[11px] ' + (selectedQueueType === 'AC' ? 'text-indigo-100' : 'text-slate-500')}>1A / 2A / 3A • Opens 10:00 AM</p>
+                  <p className={'mt-0.5 text-[11px] ' + (queueClassPicked && selectedQueueType === 'AC' ? 'text-indigo-100' : 'text-slate-500')}>1A / 2A / 3A • Opens 10:00 AM</p>
                 </button>
 
                 <button
@@ -459,11 +460,12 @@ function PassengerQueueContent() {
                   onClick={() => {
                     setSelectedQueueType('NON_AC');
                     setBoardQueueType('NON_AC');
+                    setQueueClassPicked(true);
                   }}
-                  className={'rounded-xl border p-2.5 text-left transition ' + (selectedQueueType === 'NON_AC' ? 'border-blue-600 bg-blue-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300')}
+                  className={'rounded-xl border p-2.5 text-left transition ' + (queueClassPicked && selectedQueueType === 'NON_AC' ? 'border-blue-600 bg-blue-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300')}
                 >
                   <p className="text-xs font-extrabold">Non-AC (Sleeper)</p>
-                  <p className={'mt-0.5 text-[11px] ' + (selectedQueueType === 'NON_AC' ? 'text-blue-100' : 'text-slate-500')}>SL / 2S • Opens 11:00 AM</p>
+                  <p className={'mt-0.5 text-[11px] ' + (queueClassPicked && selectedQueueType === 'NON_AC' ? 'text-blue-100' : 'text-slate-500')}>SL / 2S • Opens 11:00 AM</p>
                 </button>
               </div>
             </div>
