@@ -10,7 +10,7 @@ function AdminConsoleContent() {
   const searchParams = useSearchParams();
   const station = (searchParams.get('station') || 'KOTA').toUpperCase().trim();
 
-  const [queueType, setQueueType] = useState('NON_AC');
+  const [queueType, setQueueType] = useState('AC');
   const [boardRefreshKey, setBoardRefreshKey] = useState(0);
   const [adminPin, setAdminPin] = useState('');
   const [unlocked, setUnlocked] = useState(false);
@@ -161,17 +161,17 @@ function AdminConsoleContent() {
       <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         <button
           type="button"
-          onClick={() => setQueueType('NON_AC')}
-          className={'rounded-xl py-3 text-sm font-extrabold transition ' + (queueType === 'NON_AC' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100')}
-        >
-          Non-AC (Sleeper) Queue
-        </button>
-        <button
-          type="button"
           onClick={() => setQueueType('AC')}
           className={'rounded-xl py-3 text-sm font-extrabold transition ' + (queueType === 'AC' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100')}
         >
-          AC Class Queue
+          AC Class Queue (10:00 AM)
+        </button>
+        <button
+          type="button"
+          onClick={() => setQueueType('NON_AC')}
+          className={'rounded-xl py-3 text-sm font-extrabold transition ' + (queueType === 'NON_AC' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100')}
+        >
+          Non-AC (Sleeper) Queue (11:00 AM)
         </button>
       </div>
 

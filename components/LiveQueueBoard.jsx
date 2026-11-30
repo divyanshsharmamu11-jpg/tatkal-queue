@@ -104,17 +104,17 @@ export default function LiveQueueBoard({
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
-            onClick={() => onQueueTypeChange('NON_AC')}
-            className={'rounded-lg py-2 text-xs font-bold transition ' + (queueType === 'NON_AC' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900')}
-          >
-            Non-AC (Sleeper)
-          </button>
-          <button
-            type="button"
             onClick={() => onQueueTypeChange('AC')}
             className={'rounded-lg py-2 text-xs font-bold transition ' + (queueType === 'AC' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900')}
           >
             AC Class
+          </button>
+          <button
+            type="button"
+            onClick={() => onQueueTypeChange('NON_AC')}
+            className={'rounded-lg py-2 text-xs font-bold transition ' + (queueType === 'NON_AC' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900')}
+          >
+            Non-AC (Sleeper)
           </button>
         </div>
       )}
