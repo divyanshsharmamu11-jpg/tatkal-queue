@@ -407,6 +407,35 @@ function PassengerQueueContent() {
 
           <form onSubmit={handlePhoneAuth} className="mt-4 space-y-3">
             <div>
+              <label className="block text-xs font-semibold text-slate-700">Select Tatkal Queue Class</label>
+              <div className="mt-1.5 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedQueueType('NON_AC');
+                    setBoardQueueType('NON_AC');
+                  }}
+                  className={'rounded-xl border p-2.5 text-left transition ' + (selectedQueueType === 'NON_AC' ? 'border-blue-600 bg-blue-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300')}
+                >
+                  <p className="text-xs font-extrabold">Non-AC (Sleeper)</p>
+                  <p className={'mt-0.5 text-[11px] ' + (selectedQueueType === 'NON_AC' ? 'text-blue-100' : 'text-slate-500')}>SL / 2S • Opens 11:00 AM</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedQueueType('AC');
+                    setBoardQueueType('AC');
+                  }}
+                  className={'rounded-xl border p-2.5 text-left transition ' + (selectedQueueType === 'AC' ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300')}
+                >
+                  <p className="text-xs font-extrabold">AC Class</p>
+                  <p className={'mt-0.5 text-[11px] ' + (selectedQueueType === 'AC' ? 'text-indigo-100' : 'text-slate-500')}>1A / 2A / 3A • Opens 10:00 AM</p>
+                </button>
+              </div>
+            </div>
+
+            <div>
               <label className="block text-xs font-semibold text-slate-700">Full Name (required for new registration)</label>
               <input
                 type="text"
