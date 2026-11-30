@@ -145,6 +145,11 @@ function PassengerQueueContent() {
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   }, [station, qrLat, qrLng]);
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     checkGpsPosition();
