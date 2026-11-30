@@ -138,7 +138,7 @@ function PassengerQueueContent() {
           accuracy: null,
           error:
             err.code === 1
-              ? 'Location permission denied. Enable Location access in your browser settings to verify you are within 100m of the QR.'
+              ? 'Location permission denied. Enable Location access in your browser settings to verify you are within 300m of the QR.'
               : 'Unable to fetch GPS signal. Move to an open area near the station counter and tap Refresh GPS.',
         });
       },
@@ -237,7 +237,7 @@ function PassengerQueueContent() {
   async function handleCheckinDescriptor(descriptor) {
     setMessage({ type: '', text: '' });
     if (!bypassGeo && gps.status !== 'inside') {
-      setMessage({ type: 'error', text: gps.error || 'You must be within 100m of the station QR to check in.' });
+      setMessage({ type: 'error', text: gps.error || 'You must be within 300m of the station QR to check in.' });
       return;
     }
 
@@ -336,7 +336,7 @@ function PassengerQueueContent() {
   async function handleConfirmDescriptor(descriptor) {
     setMessage({ type: '', text: '' });
     if (!bypassGeo && gps.status !== 'inside') {
-      setMessage({ type: 'error', text: gps.error || 'You must be within 100m of the station QR to confirm.' });
+      setMessage({ type: 'error', text: gps.error || 'You must be within 300m of the station QR to confirm.' });
       return;
     }
 
@@ -407,10 +407,10 @@ function PassengerQueueContent() {
             {bypassGeo
               ? 'Tester Geofence Bypass Active (₹10 Payment Still Required)'
               : gps.status === 'inside'
-              ? '100m Station Geofence Verified (' + gps.distance + 'm from QR)'
+              ? '300m Station Geofence Verified (' + gps.distance + 'm from QR)'
               : gps.status === 'checking'
-              ? 'Verifying 100m GPS proximity to station QR...'
-              : 'Outside 100m Station QR Zone'}
+              ? 'Verifying 300m GPS proximity to station QR...'
+              : 'Outside 300m Station QR Zone'}
           </p>
           {!bypassGeo && gps.error && <p className="mt-0.5 text-[11px]">{gps.error}</p>}
         </div>
@@ -568,8 +568,8 @@ function PassengerQueueContent() {
             />
           ) : (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-800">
-              <p className="font-bold">Camera Locked — Move Within 100m of Station QR</p>
-              <p className="mt-1">{gps.error || 'Waiting for GPS location inside the 100m station zone.'}</p>
+              <p className="font-bold">Camera Locked — Move Within 300m of Station QR</p>
+              <p className="mt-1">{gps.error || 'Waiting for GPS location inside the 300m station zone.'}</p>
               <button
                 type="button"
                 onClick={checkGpsPosition}
@@ -625,7 +625,7 @@ function PassengerQueueContent() {
 
           {token.status === 'RESERVED' && (!session || !session.confirm_window_open) && (
             <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
-              <strong>{'Status: RESERVED (' + formatQueueTypeLabel(token.queue_type) + ').'}</strong> Stay within 100m of the station QR and open this page when staff starts the 15-minute selfie confirmation window (no extra fee).
+              <strong>{'Status: RESERVED (' + formatQueueTypeLabel(token.queue_type) + ').'}</strong> Stay within 300m of the station QR and open this page when staff starts the 15-minute selfie confirmation window (no extra fee).
             </div>
           )}
 
@@ -636,7 +636,7 @@ function PassengerQueueContent() {
                 <FaceScanner buttonLabel="Scan Face to Confirm Token" onDescriptorReady={handleConfirmDescriptor} />
               ) : (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-800">
-                  <p className="font-bold">Move Within 100m of Station QR to Confirm</p>
+                  <p className="font-bold">Move Within 300m of Station QR to Confirm</p>
                   <p className="mt-1">{gps.error || 'GPS verification required before opening confirmation camera.'}</p>
                   <button
                     type="button"

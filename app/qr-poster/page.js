@@ -84,22 +84,22 @@ function QrPosterContent() {
 
         <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
           <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-500">QR Pin Latitude (100m Center)</label>
+            <label className="block text-[10px] font-bold uppercase text-slate-500">QR Pin Latitude (300m Center)</label>
             <input
               type="text"
               value={lat}
               onChange={(e) => setLat(e.target.value)}
-              placeholder="25.2230"
+              placeholder="25.2226900"
               className="mt-1 w-32 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-500">QR Pin Longitude (100m Center)</label>
+            <label className="block text-[10px] font-bold uppercase text-slate-500">QR Pin Longitude (300m Center)</label>
             <input
               type="text"
               value={lng}
               onChange={(e) => setLng(e.target.value)}
-              placeholder="75.8813"
+              placeholder="75.8806982"
               className="mt-1 w-32 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
             />
           </div>
@@ -134,7 +134,7 @@ function QrPosterContent() {
             <img src={qrDataUrl} alt="Station Tatkal QR" className="mx-auto mt-3 h-64 w-64 rounded-xl bg-white p-2.5 shadow-sm" />
           )}
           <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
-            <span>100m GPS Geofence Active • Must Scan at Station</span>
+            <span>300m GPS Geofence Active • Must Scan at Station</span>
           </div>
           <p className="mt-2 break-all font-mono text-[10px] text-slate-500">
             {qrLink}
@@ -145,11 +145,11 @@ function QrPosterContent() {
         <div className="mt-6 grid grid-cols-3 gap-3 rounded-2xl bg-slate-100 p-4 text-left text-xs">
           <div>
             <p className="font-extrabold text-slate-900">1. 4:00 AM Check-In</p>
-            <p className="mt-0.5 text-slate-600">Stand within 100m of this QR, choose AC or Sleeper, and take a live selfie.</p>
+            <p className="mt-0.5 text-slate-600">Stand within 300m of this QR, choose AC or Sleeper, and take a live selfie.</p>
           </div>
           <div>
             <p className="font-extrabold text-slate-900">2. 15-Min Confirm</p>
-            <p className="mt-0.5 text-slate-600">When staff opens the 15-min window, re-scan your face within 100m of QR.</p>
+            <p className="mt-0.5 text-slate-600">When staff opens the 15-min window, re-scan your face within 300m of QR.</p>
           </div>
           <div>
             <p className="font-extrabold text-slate-900">3. Live TV Call</p>
