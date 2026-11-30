@@ -105,7 +105,7 @@ export default function LiveQueueBoard({
           <button
             type="button"
             onClick={() => onQueueTypeChange('NON_AC')}
-            className={'rounded-lg py-2 text-xs font-bold transition ' + (queueType === 'NON_AC' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}
+            className={'rounded-lg py-2 text-xs font-bold transition ' + (queueType === 'NON_AC' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900')}
           >
             Non-AC (Sleeper)
           </button>
